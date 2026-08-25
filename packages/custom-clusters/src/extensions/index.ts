@@ -6,3 +6,4 @@
 
 import "./thermostat.js";
 import "./window-covering.js";
+import "./occupancy-sensing.js";
