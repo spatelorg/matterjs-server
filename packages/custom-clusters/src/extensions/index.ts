@@ -5,3 +5,4 @@
  */
 
 import "./window-covering.js";
+import "./occupancy-sensing.js";
