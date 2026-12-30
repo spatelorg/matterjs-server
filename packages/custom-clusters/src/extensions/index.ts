@@ -7,3 +7,4 @@
 import "./thermostat.js";
 import "./window-covering.js";
 import "./occupancy-sensing.js";
+import "./bridged-device-basic-information.js";
