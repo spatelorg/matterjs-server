@@ -1,0 +1,47 @@
+# Builds the private Matter cluster extensions of this fork and attaches them to a GitHub release.
+# Runs on tags like custom-2026.12.4.1, which the release tool pushes.
+name: Custom release
+
+on:
+  push:
+    tags: ["custom-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository_owner == 'spatelorg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 100
+      - uses: ./.github/actions/prepare-env
+        with:
+          node-version: 24.x
+      - name: Build
+        run: npm run build-only
+      - name: Test custom clusters
+        run: npm test --workspace packages/custom-clusters
+      - name: Collect the extensions this fork adds
+        run: |
+          base=HEAD
+          while git log -1 --format=%B "$base" | grep -qE '^Custom-(Feature|Release): '; do base="$base^"; done
+          mkdir out
+          git diff --name-only --diff-filter=AM "$base" HEAD -- packages/custom-clusters/src > changed
+          grep -vE '/extensions/index\.ts$' changed | while read -r file; do
+            case "$file" in
+              packages/custom-clusters/src/extensions/*.ts) ;;
+              *) echo "::error::$file cannot be shipped as an extension file"; exit 1 ;;
+            esac
+            cp "packages/custom-clusters/dist/esm/extensions/$(basename "$file" .ts).js" out/
+          done
+          sed -i '/^\/\/# sourceMappingURL/d' out/*.js
+          ls out && test -n "$(ls out)"
+          tar czf matter-extensions.tar.gz -C out .
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" matter-extensions.tar.gz -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Custom Matter cluster extensions."
