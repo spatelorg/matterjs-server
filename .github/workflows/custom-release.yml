@@ -1,0 +1,36 @@
+# Builds this fork's Matter server as an npm package and attaches it to a GitHub release.
+# Runs on tags like custom-2026.12.4.1, which the release tool pushes.
+name: Custom release
+
+on:
+  push:
+    tags: ["custom-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository_owner == 'spatelorg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-env
+        with:
+          node-version: 24.x
+      - name: Build
+        run: npm run build-only
+      - name: Test custom clusters
+        run: npm test --workspace packages/custom-clusters
+      - name: Pack
+        run: node custom/pack.mjs "$(git describe --tags --match 'v[0-9]*' --abbrev=0 | cut -c2-)-custom.${GITHUB_REF_NAME##*.}"
+      - name: Install and start it like the add-on does
+        run: custom/smoke.sh custom-out/matter-server.tgz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" custom-out/matter-server.tgz -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Custom Matter server, installable with npm."
